@@ -51,9 +51,9 @@ struct SettingsView: View {
                 HStack(spacing: 12) {
                     LayoutOptionCard(
                         title: "左侧常驻边栏",
-                        subtitle: "垂直排列，适合宽屏",
+                        subtitle: "垂直排列",
                         selected: stage.config.layout == .leftSidebar,
-                        isSidebar: true
+                        layout: .leftSidebar
                     ) {
                         stage.setLayout(.leftSidebar)
                     }
@@ -62,18 +62,23 @@ struct SettingsView: View {
                         title: "顶部横向标签",
                         subtitle: "浏览器式标签栏",
                         selected: stage.config.layout == .topTabStrip,
-                        isSidebar: false
+                        layout: .topTabStrip
                     ) {
                         stage.setLayout(.topTabStrip)
+                    }
+
+                    LayoutOptionCard(
+                        title: "多屏灵动岛",
+                        subtitle: "屏幕顶部胶囊",
+                        selected: stage.config.layout == .island,
+                        layout: .island
+                    ) {
+                        stage.setLayout(.island)
                     }
                 }
 
                 Divider().opacity(0.5)
 
-                Toggle("多屏灵动岛", isOn: Binding(
-                    get: { stage.config.layout == .island },
-                    set: { stage.setLayout($0 ? .island : .topTabStrip) }
-                ))
                 if stage.config.layout != .island {
                     Toggle("展开显示应用名称与实时状态", isOn: expandedBinding)
                 }
@@ -310,7 +315,7 @@ private struct LayoutOptionCard: View {
     var title: String
     var subtitle: String
     var selected: Bool
-    var isSidebar: Bool
+    var layout: DockLayout
     var action: () -> Void
 
     var body: some View {
@@ -320,7 +325,17 @@ private struct LayoutOptionCard: View {
                     RoundedRectangle(cornerRadius: 7, style: .continuous)
                         .fill(Color.primary.opacity(0.06))
                         .frame(width: 54, height: 38)
-                    if isSidebar {
+                    if layout == .island {
+                        VStack(spacing: 3) {
+                            Capsule().fill(.black).frame(width: 25, height: 8)
+                                .overlay(alignment: .leading) {
+                                    Capsule().fill(.cyan).frame(width: 2, height: 5).padding(.leading, 4)
+                                }
+                            RoundedRectangle(cornerRadius: 3)
+                                .fill(Color.primary.opacity(0.12))
+                                .frame(width: 46, height: 20)
+                        }
+                    } else if layout == .leftSidebar {
                         HStack(spacing: 3) {
                             RoundedRectangle(cornerRadius: 3)
                                 .fill(selected ? Color.accentColor : Color.secondary.opacity(0.45))

@@ -97,6 +97,7 @@ struct StripRootView: View {
             HStack(spacing: 6) {
                 dragGrip
                 BrandEmblem(size: 24)
+                islandButton
                 taskCounter(compact: true)
             }
             .fixedSize(horizontal: true, vertical: false)
@@ -169,6 +170,24 @@ struct StripRootView: View {
         .allowsHitTesting(false)
     }
 
+    private var islandButton: some View {
+        Button { stage.setLayout(.island) } label: {
+            HStack(spacing: 4) {
+                Capsule().fill(.cyan).frame(width: 2.5, height: 11)
+                Image(systemName: "arrow.up.to.line")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(.white)
+            }
+            .frame(width: 34, height: 21)
+            .background(.black, in: Capsule())
+            .frame(width: 38, height: 28)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("回到屏幕顶部灵动岛")
+        .help("回到屏幕顶部灵动岛")
+    }
+
     @ViewBuilder
     private func brandHeader(expanded: Bool) -> some View {
         if expanded {
@@ -182,9 +201,11 @@ struct StripRootView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
+                islandButton
             }
         } else {
             BrandEmblem(size: 30)
+            islandButton
         }
     }
 

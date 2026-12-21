@@ -185,7 +185,9 @@ private struct IslandGrip: View {
         .contextMenu {
             Button("打开总览") { stage.openOverview() }
             Button("偏好设置") { stage.openSettings() }
-            Button("恢复顶部标签栏") { stage.setLayout(.topTabStrip) }
+            Divider()
+            Button("切换为左侧边栏") { stage.setLayout(.leftSidebar) }
+            Button("切换为顶部标签栏") { stage.setLayout(.topTabStrip) }
         }
     }
 }
