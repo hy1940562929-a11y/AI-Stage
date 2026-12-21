@@ -582,11 +582,13 @@ struct AppStripButton: View {
         hovering: Bool
     ) -> some View {
         if let height = islandHeight {
-            let accent = isSecondary ? Color.cyan : Color.blue
+            let glow = isSecondary ? Color.mint : Color.white
+            let scale: CGFloat = hovering && !reduceIconMotion ? 1.14 : (selected ? 1.09 : 1)
             VStack(spacing: 1) {
                 AppIconView(image: stage.icons[app.id], name: app.displayName, size: min(23, height - 7))
-                    .scaleEffect(hovering && !reduceIconMotion ? 1.14 : 1, anchor: .bottom)
-                    .animation(reduceIconMotion ? nil : .spring(duration: 0.2, bounce: 0.18), value: hovering)
+                    .shadow(color: glow.opacity(selected ? 0.46 : 0), radius: 3.5)
+                    .scaleEffect(scale, anchor: .bottom)
+                    .animation(reduceIconMotion ? nil : .spring(duration: 0.2, bounce: 0.15), value: scale)
                 if let state = barState(snapshot) {
                     Capsule()
                         .fill(state == .notRunning ? Color.primary.opacity(0.22) : StageTint.color(for: state))
@@ -594,9 +596,15 @@ struct AppStripButton: View {
                 }
             }
             .frame(width: 31, height: height - 2)
-            .background(selected ? accent.opacity(hovering ? 0.45 : 0.32) : .white.opacity(hovering ? 0.15 : 0),
-                        in: RoundedRectangle(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(accent.opacity(selected ? 0.8 : 0)))
+            .background {
+                RadialGradient(colors: [glow.opacity(0.56), glow.opacity(0.22), .clear],
+                               center: UnitPoint(x: 0.5, y: 0.43),
+                               startRadius: 2, endRadius: 17)
+                    .frame(width: 34, height: 34)
+                    .opacity(selected ? 1 : (hovering ? 0.42 : 0))
+                    .allowsHitTesting(false)
+            }
+            .animation(.easeInOut(duration: 0.18), value: selected)
             .animation(.easeOut(duration: 0.13), value: hovering)
             .frame(height: height)
             .contentShape(Rectangle())
