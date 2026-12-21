@@ -59,6 +59,7 @@ final class StageController: ObservableObject {
     private let notifier = NotificationService()
     private let configURL: URL
 
+    private var island: IslandController?
     private var stripWindow: StripWindowController?
     private var overviewWindow: OverviewWindowController?
     private var settingsWindow: SettingsWindowController?
@@ -124,6 +125,10 @@ final class StageController: ObservableObject {
     func start() {
         let loaded = ConfigStore.load(from: configURL)
         config = loaded.config
+        let needsTools = !config.didAddWorkspaceTools
+        if needsTools {
+            config.addWorkspaceToolsOnce(from: AppDiscoveryService.scanInstalledApps(excluding: config.apps))
+        }
         loadStatus = loaded.status
         let savedWorkspace = loaded.config.workspace
         if loaded.status == .missing {
@@ -133,7 +138,7 @@ final class StageController: ObservableObject {
             )
         }
         clampWorkspace(moveWindow: false)
-        if loaded.status != .loaded || !config.workspace.approximatelyEquals(savedWorkspace, tolerance: 0.5) {
+        if needsTools || loaded.status != .loaded || !config.workspace.approximatelyEquals(savedWorkspace, tolerance: 0.5) {
             _ = try? ConfigStore.save(config, to: configURL)
         }
         reloadIcons()
@@ -490,9 +495,9 @@ final class StageController: ObservableObject {
     }
 
     func discoverInstalledApps() {
-        let discovered = AppDiscoveryService.scanInstalledAIApps(excluding: config.apps)
+        let discovered = AppDiscoveryService.scanInstalledApps(excluding: config.apps)
         guard !discovered.isEmpty else {
-            note("未发现新的已安装 AI 应用（可通过「添加应用」手动选择任意 .app）")
+            note("未发现新的受支持应用（可通过「添加应用」手动选择任意 .app）")
             return
         }
         var apps = config.apps
@@ -513,11 +518,13 @@ final class StageController: ObservableObject {
 
     func resetCatalogToDefaults() {
         config.apps = BuiltinCatalog.apps
+        config.didAddWorkspaceTools = false
+        config.addWorkspaceToolsOnce(from: AppDiscoveryService.scanInstalledApps(excluding: config.apps))
         reloadIcons()
         publishPresence()
         pollSoon()
         saveSoon()
-        note("已恢复预置 AI 应用列表")
+        note("已恢复预置应用列表")
     }
 
     func exportConfiguration() {
@@ -727,11 +734,12 @@ final class StageController: ObservableObject {
     func showStrip() {
         stripVisible = true
         applyFrames(moveManagedWindow: false)
-        stripWindow?.show()
+        if config.layout != .island { stripWindow?.show() }
     }
 
     func hideStrip() {
         stripVisible = false
+        island?.hide()
         stripWindow?.orderOut()
     }
 
@@ -840,6 +848,7 @@ final class StageController: ObservableObject {
             self.overviewPresented = false
             self.restoreSelected()
         }
+        island = IslandController(stage: self)
         stripWindow = strip
         overviewWindow = overview
         settingsWindow = settings
@@ -1134,7 +1143,16 @@ final class StageController: ObservableObject {
         } else {
             strip.y = max(screen.y, min(strip.y, screen.maxY - strip.height))
         }
-        stripWindow?.setFrame(appKitRect(for: strip))
+        if config.layout == .island {
+            stripWindow?.orderOut()
+            island?.show()
+        } else {
+            if island?.isVisible == true {
+                island?.hide()
+                stripWindow?.show()
+            }
+            stripWindow?.setFrame(appKitRect(for: strip))
+        }
         if overviewPresented {
             overviewWindow?.setFrame(appKitRect(for: frames.workspace))
         }
@@ -1242,6 +1260,7 @@ final class StageController: ObservableObject {
                 bundleIdentifier: app.bundleIdentifier,
                 background: lastObservations[app.id]?.isFrontmost != true,
                 lastFocusedAt: trackers[app.id]?.lastFocusedAt,
+                isRunning: wanted[app.id] != nil,
                 wasRunning: snapshots[app.id]?.workState == .running,
                 appStartedAt: appStartedAt
             )

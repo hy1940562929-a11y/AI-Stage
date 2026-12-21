@@ -454,7 +454,7 @@ private struct AlignMenu: View {
             Button("重新对齐当前窗口") {
                 stage.alignAllRunningWindows()
             }
-            Button("在最近两个 AI 间闪切 (⌥`)") {
+            Button("在最近两个应用间闪切 (⌥`)") {
                 stage.swapWithPreviousApp()
             }
             if stage.isSplitActive {
@@ -480,11 +480,24 @@ private struct AlignMenu: View {
     }
 }
 
-private struct AppStripButton: View {
+struct AppStripButton: View {
     @ObservedObject var stage: StageController
     var app: ManagedApp
     var expanded: Bool
     var horizontal: Bool
+    var islandHeight: CGFloat? = nil
+    @Environment(\.accessibilityReduceMotion) private var reduceIconMotion
+
+    // Notion reports app presence only. Keep it out of task counts and alerts.
+    private func barState(_ snapshot: AppRuntimeSnapshot) -> AgentWorkState? {
+        if snapshot.tracksWorkStatus { return snapshot.workState }
+        guard app.bundleIdentifier == "notion.id" else { return nil }
+        switch snapshot.lifecycle {
+        case .notRunning: return .notRunning
+        case .launching: return .launching
+        case .ready, .background, .noWindow: return .idle
+        }
+    }
 
     var body: some View {
         let snapshot = stage.snapshot(for: app)
@@ -495,18 +508,17 @@ private struct AppStripButton: View {
         let shortcut = AppListEditor.shortcutLabel(for: app.order)
         let tint = StageTint.color(for: snapshot.workState)
 
-        Button {
-            stage.selectApp(id: app.id)
-        } label: {
-            label(
-                snapshot: snapshot,
-                tint: tint,
-                shortcut: shortcut,
-                selected: selected,
-                isPrimary: isPrimary,
-                isSecondary: isSecondary,
-                hovering: hovering
-            )
+        let icon = label(snapshot: snapshot, tint: tint, shortcut: shortcut, selected: selected,
+                         isPrimary: isPrimary, isSecondary: isSecondary, hovering: hovering)
+        Group {
+            if islandHeight != nil {
+                icon
+                    .onTapGesture { stage.selectApp(id: app.id) }
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction { stage.selectApp(id: app.id) }
+            } else {
+                Button { stage.selectApp(id: app.id) } label: { icon }
+            }
         }
         .buttonStyle(.plain)
         .fixedSize(horizontal: horizontal, vertical: false)
@@ -548,7 +560,26 @@ private struct AppStripButton: View {
         isSecondary: Bool,
         hovering: Bool
     ) -> some View {
-        if horizontal {
+        if let height = islandHeight {
+            let accent = isSecondary ? Color.cyan : Color.blue
+            VStack(spacing: 1) {
+                AppIconView(image: stage.icons[app.id], name: app.displayName, size: min(23, height - 7))
+                    .scaleEffect(hovering && !reduceIconMotion ? 1.14 : 1, anchor: .bottom)
+                    .animation(reduceIconMotion ? nil : .spring(duration: 0.2, bounce: 0.18), value: hovering)
+                if let state = barState(snapshot) {
+                    Capsule()
+                        .fill(state == .notRunning ? Color.primary.opacity(0.22) : StageTint.color(for: state))
+                        .frame(width: 12, height: 2)
+                }
+            }
+            .frame(width: 31, height: height - 2)
+            .background(selected ? accent.opacity(hovering ? 0.45 : 0.32) : .white.opacity(hovering ? 0.15 : 0),
+                        in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(accent.opacity(selected ? 0.8 : 0)))
+            .animation(.easeOut(duration: 0.13), value: hovering)
+            .frame(height: height)
+            .contentShape(Rectangle())
+        } else if horizontal {
             horizontalLabel(snapshot: snapshot, tint: tint, isSecondary: isSecondary)
                 .frame(height: 38)
                 .padding(.horizontal, expanded ? 10 : 0)
@@ -701,11 +732,11 @@ private struct AppStripButton: View {
                     highlightColor: glow
                 )
                 .opacity(snapshot.tracksWorkStatus && snapshot.lifecycle == .notRunning ? 0.62 : 1.0)
-                if !expanded && showsTask {
+                if !expanded, let state = barState(snapshot) {
                     Capsule()
-                        .fill(tint)
+                        .fill(StageTint.color(for: state))
                         .frame(width: 14, height: 3)
-                        .opacity(snapshot.workState == .notRunning ? 0.25 : 0.95)
+                        .opacity(state == .notRunning ? 0.25 : 0.95)
                 }
             }
             if showsTask && (snapshot.workState == .awaitingReview || snapshot.unread) {

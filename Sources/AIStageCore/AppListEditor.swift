@@ -33,6 +33,13 @@ public enum AppListEditor {
         reindexed(normalized(apps).filter { $0.id != id })
     }
 
+    /// Snap at the midpoint between slots and clamp dragging past either end.
+    public static func dragOffset(from index: Int, count: Int, translation: Double, pitch: Double) -> Int {
+        guard index >= 0, index < count, pitch > 0, translation.isFinite else { return 0 }
+        let slots = (translation / pitch).rounded()
+        return Int(min(Double(count - 1 - index), max(Double(-index), slots)))
+    }
+
     public static func moving(id: UUID, by offset: Int, in apps: [ManagedApp]) -> [ManagedApp] {
         var ordered = normalized(apps)
         guard let index = ordered.firstIndex(where: { $0.id == id }) else { return ordered }

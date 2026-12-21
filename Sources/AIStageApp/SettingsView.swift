@@ -70,10 +70,16 @@ struct SettingsView: View {
 
                 Divider().opacity(0.5)
 
-                Toggle("展开显示应用名称与实时状态", isOn: expandedBinding)
+                Toggle("多屏灵动岛", isOn: Binding(
+                    get: { stage.config.layout == .island },
+                    set: { stage.setLayout($0 ? .island : .topTabStrip) }
+                ))
+                if stage.config.layout != .island {
+                    Toggle("展开显示应用名称与实时状态", isOn: expandedBinding)
+                }
                 Toggle("控制条和总览始终置顶（切换至其他软件时不遮挡）", isOn: alwaysOnTopBinding)
 
-                Text(stage.config.layout == .leftSidebar
+                Text(stage.config.layout == .island ? "每块屏幕可独立展开。点击刘海或顶部胶囊切换，拖动图标同步排序。波形旁显示运行数，红色叹号旁显示待审核数。" : stage.config.layout == .leftSidebar
                      ? "展开后侧栏宽 200pt，折叠后为 64pt 精致图标栏。"
                      : "顶部标签栏高度固定为 56pt，展开设置会同步决定标签内是否显示文字。")
                     .font(.system(size: 11.5))
@@ -103,10 +109,10 @@ struct SettingsView: View {
     }
 
     private var appsSection: some View {
-        SettingsCard(title: "托管 AI 应用 (\(stage.config.apps.count))", icon: "square.stack.3d.up") {
+        SettingsCard(title: "托管应用 (\(stage.config.apps.count))", icon: "square.stack.3d.up") {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
-                    StageButton(title: "扫描已安装 AI 应用", systemImage: "sparkle.magnifyingglass", prominent: true, compact: true) {
+                    StageButton(title: "扫描支持的应用", systemImage: "sparkle.magnifyingglass", prominent: true, compact: true) {
                         stage.discoverInstalledApps()
                     }
                     StageButton(title: "手动添加 .app", systemImage: "plus", compact: true) {
@@ -213,8 +219,8 @@ struct SettingsView: View {
         SettingsCard(title: "全局快捷键", icon: "command") {
             VStack(alignment: .leading, spacing: 8) {
                 shortcutRow("⌥0", "打开或关闭 AI Stage 总览面板")
-                shortcutRow("⌥1 – ⌥9", "一键切换并吸附列表中的第 1 至第 9 个 AI 应用")
-                shortcutRow("⌥`", "在最近使用的两个 AI 应用之间极速闪切")
+                shortcutRow("⌥1 – ⌥9", "一键切换并吸附列表中的第 1 至第 9 个应用")
+                shortcutRow("⌥`", "在最近使用的两个应用之间极速闪切")
                 Text("全局快捷键基于 Carbon RegisterEventHotKey 注册，在任意桌面空间均可即时响应。")
                     .font(.system(size: 11.5))
                     .foregroundStyle(.secondary)
