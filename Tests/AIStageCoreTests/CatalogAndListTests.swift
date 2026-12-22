@@ -116,11 +116,11 @@ struct CatalogAndListTests {
     var config = StageConfig.factory()
     let original = config.apps
     func slots(_ dx: Double) -> Int {
-        AppListEditor.dragOffset(from: 2, count: original.count, translation: dx, pitch: 34)
+        AppListEditor.dragOffset(from: 2, count: original.count, translation: dx, pitch: IslandGeometry.pitch)
     }
-    #expect(slots(16) == 0)
-    #expect(slots(17) == 1)
-    #expect(slots(-17) == -1)
+    #expect(slots(15) == 0)
+    #expect(slots(16) == 1)
+    #expect(slots(-16) == -1)
     #expect(slots(900) == 3)
     #expect(slots(-900) == -2)
     config.apps = AppListEditor.moving(id: original[2].id, by: slots(-70), in: original)
@@ -128,4 +128,16 @@ struct CatalogAndListTests {
     #expect(saved.apps.map(\.id) == [2, 0, 1, 3, 4, 5].map { original[$0].id })
     #expect(AppListEditor.app(forShortcut: 1, in: saved.apps)?.id == original[2].id)
     #expect(AppListEditor.moving(id: original[2].id, by: 2, in: saved.apps) == original)
+}
+
+@Test func frontmostIndicatorFollowsAppIdentityAndClearsForUnmanagedApps() {
+    let apps = BuiltinCatalog.apps
+    let first = apps[0]
+    let second = apps[1]
+    let path = URL(fileURLWithPath: first.path)
+    #expect(AppListEditor.frontmostID(bundleIdentifier: first.bundleIdentifier, bundleURL: nil, in: apps) == first.id)
+    #expect(AppListEditor.frontmostID(bundleIdentifier: second.bundleIdentifier, bundleURL: path, in: apps) == second.id)
+    #expect(AppListEditor.frontmostID(bundleIdentifier: nil, bundleURL: path, in: apps) == first.id)
+    #expect(AppListEditor.frontmostID(bundleIdentifier: "com.apple.finder", bundleURL: nil, in: apps) == nil)
+    #expect(AppListEditor.frontmostID(bundleIdentifier: nil, bundleURL: nil, in: apps) == nil)
 }

@@ -36,6 +36,7 @@ final class StageController: ObservableObject {
     @Published private(set) var config: StageConfig
     @Published private(set) var snapshots: [UUID: AppRuntimeSnapshot] = [:]
     @Published private(set) var icons: [UUID: NSImage] = [:]
+    @Published private(set) var frontmostAppID: UUID?
     @Published private(set) var selectedAppID: UUID?
     @Published private(set) var secondaryAppID: UUID?
     @Published private(set) var previousSelectedAppID: UUID?
@@ -164,6 +165,7 @@ final class StageController: ObservableObject {
         }
         hotkeys.register()
         observeWorkspaceNotifications()
+        updateFrontmostApp(NSWorkspace.shared.frontmostApplication)
         refreshTrust(announce: false)
         publishPresence()
         showStrip()
@@ -1193,6 +1195,7 @@ final class StageController: ObservableObject {
         }
         pollInFlight = true
         pollCount += 1
+        updateFrontmostApp(NSWorkspace.shared.frontmostApplication)
         windowBridge.refreshRunningApplications()
         syncFromActiveWindow()
         let states = trackedWorkStates()
@@ -1480,6 +1483,13 @@ final class StageController: ObservableObject {
         }
     }
 
+    // Focus is visual only. External switches must never snap, hide or swap windows.
+    private func updateFrontmostApp(_ running: NSRunningApplication?) {
+        let id = AppListEditor.frontmostID(bundleIdentifier: running?.bundleIdentifier,
+                                           bundleURL: running?.bundleURL, in: config.apps)
+        if frontmostAppID != id { frontmostAppID = id }
+    }
+
     private func observeWorkspaceNotifications() {
         let names: [Notification.Name] = [
             NSWorkspace.didLaunchApplicationNotification,
@@ -1490,10 +1500,13 @@ final class StageController: ObservableObject {
         ]
         let center = NSWorkspace.shared.notificationCenter
         for name in names {
-            let token = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+            let token = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] notification in
                 switch name {
-                case NSWorkspace.didActivateApplicationNotification,
-                     NSWorkspace.didLaunchApplicationNotification,
+                case NSWorkspace.didActivateApplicationNotification:
+                    let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+                    self?.updateFrontmostApp(app ?? NSWorkspace.shared.frontmostApplication)
+                    self?.noteUserAction()
+                case NSWorkspace.didLaunchApplicationNotification,
                      NSWorkspace.didTerminateApplicationNotification:
                     self?.noteUserAction()
                 default:

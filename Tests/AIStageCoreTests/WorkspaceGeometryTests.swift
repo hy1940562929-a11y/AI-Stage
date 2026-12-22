@@ -124,7 +124,12 @@ struct WorkspaceGeometryTests {
     let external = IslandGeometry(screen: monitor, menuHeight: 30, notch: nil, count: 10)
     #expect(external.compact)
     #expect(external.grip == CGRect(x: 930, y: 1052, width: 60, height: 26))
-    #expect(external.tray == CGRect(x: 580, y: 1052, width: 350, height: 26))
+    #expect(external.expandedFrame == CGRect(x: 765, y: 1052, width: 390, height: 26))
+    for count in [1, 8, 10, 50] {
+        let geometry = IslandGeometry(screen: monitor, menuHeight: 30, notch: nil, count: count)
+        #expect(geometry.expandedFrame.midX == monitor.midX)
+        #expect(geometry.expandedFrame.midY == geometry.grip.midY)
+    }
     let laptop = CGRect(x: -1512, y: 49, width: 1512, height: 982)
     let notch = CGRect(x: -848.5, y: 999, width: 185, height: 32)
     let builtin = IslandGeometry(screen: laptop, menuHeight: 32, notch: notch, count: 10)
@@ -134,6 +139,7 @@ struct WorkspaceGeometryTests {
     #expect(builtin.tray.maxY == laptop.maxY)
     let hidden = IslandGeometry(screen: laptop, menuHeight: 0, notch: nil, count: 60)
     #expect(hidden.grip.midX == laptop.midX)
+    #expect(hidden.expandedFrame.midX == laptop.midX)
     #expect(hidden.tray.minX >= laptop.minX + 156)
     #expect(laptop.contains(hidden.grip))
 }

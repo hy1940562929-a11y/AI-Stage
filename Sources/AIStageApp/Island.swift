@@ -71,14 +71,16 @@ private final class DisplayIsland: ObservableObject {
     @Published private(set) var expanded = false
     @Published private(set) var joined = false
     private var transitionID = 0
+    private var geometry: IslandGeometry?
 
 
     init(stage: StageController) {
         self.stage = stage
         handle.hasShadow = false
+        handle.acceptsMouseMovedEvents = true
         tray.hasShadow = false
         tray.acceptsMouseMovedEvents = true
-        let grip = ClearHostingView(rootView: IslandGrip(stage: stage, island: self))
+        let grip = ClearHostingView(rootView: IslandSurface(stage: stage, island: self))
         grip.safeAreaRegions = []
         grip.sizingOptions = []
         handle.contentView = grip
@@ -98,8 +100,13 @@ private final class DisplayIsland: ObservableObject {
         }
         let frames = IslandGeometry(screen: bounds, menuHeight: bounds.maxY - screen.visibleFrame.maxY,
                                     notch: notch, count: count)
-        if compact != frames.compact { compact = frames.compact }
-        handle.setFrame(frames.grip, display: true)
+        geometry = frames
+        if compact != frames.compact {
+            compact = frames.compact
+            if compact { tray.orderOut(nil) }
+            else if expanded { tray.orderFrontRegardless() }
+        }
+        handle.setFrame(compact && joined ? frames.expandedFrame : frames.grip, display: true)
         tray.setFrame(frames.tray, display: true)
         if !handle.isVisible { handle.orderFrontRegardless() }
     }
@@ -119,26 +126,61 @@ private final class DisplayIsland: ObservableObject {
         let opening = !expanded
         if opening {
             guard stage?.config.apps.isEmpty == false else { stage?.openSettings(); return }
-            if !tray.isVisible {
-                // Lay out the hidden row before animating its first frame.
-                tray.contentView?.layoutSubtreeIfNeeded()
-                tray.orderFrontRegardless()
-                tray.displayIfNeeded()
+            if !joined {
+                joined = true
+                if compact, let geometry {
+                    handle.setFrame(geometry.expandedFrame, display: true)
+                } else {
+                    tray.orderFrontRegardless()
+                }
+                let panel = compact ? handle : tray
+                panel.contentView?.layoutSubtreeIfNeeded()
+                panel.displayIfNeeded()
             }
-            joined = true
         }
 
         transitionID += 1
         let current = transitionID
         let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        let motion: Animation? = reduceMotion ? nil : .smooth(duration: opening ? 0.36 : 0.25)
-        withAnimation(motion, completionCriteria: .removed) {
-            expanded = opening
-        } completion: { [weak self] in
-            // A second click can reverse a transition before it settles.
+        let duration = opening ? 0.36 : 0.25
+        let motion: Animation? = reduceMotion ? nil : .smooth(duration: duration)
+        withAnimation(motion) { expanded = opening }
+        guard !opening else { return }
+
+        // Closing the panel must not wait for repeating icon animations to finish.
+        DispatchQueue.main.asyncAfter(deadline: .now() + (reduceMotion ? 0 : duration + 0.04)) { [weak self] in
             guard let self, current == self.transitionID, !self.expanded else { return }
             self.tray.orderOut(nil)
             self.joined = false
+            if self.compact, let geometry = self.geometry {
+                self.handle.setFrame(geometry.grip, display: true)
+            }
+        }
+    }
+}
+
+private struct IslandSurface: View {
+    @ObservedObject var stage: StageController
+    @ObservedObject var island: DisplayIsland
+
+    var body: some View {
+        if island.compact && island.joined {
+            GeometryReader { proxy in
+                let width = max(0, proxy.size.width - 60)
+                HStack(spacing: 0) {
+                    IslandRow(stage: stage, island: island)
+                        .frame(width: width)
+                        .frame(width: island.expanded ? width : 0, alignment: .leading)
+                        .clipped()
+                    IslandGrip(stage: stage, island: island)
+                        .frame(width: 60)
+                }
+                .background(.black, in: Capsule())
+                .clipShape(Capsule())
+                .frame(width: proxy.size.width, height: proxy.size.height, alignment: .center)
+            }
+        } else {
+            IslandGrip(stage: stage, island: island)
         }
     }
 }
@@ -152,7 +194,7 @@ private struct IslandGrip: View {
         Button { island.toggle() } label: {
             ZStack(alignment: .leading) {
                 let radius: CGFloat = island.compact ? 16 : 11
-                let leading: CGFloat = island.joined ? 0 : radius
+                let leading: CGFloat = island.joined && island.expanded ? 0 : radius
                 UnevenRoundedRectangle(topLeadingRadius: island.compact ? leading : 0,
                                        bottomLeadingRadius: leading, bottomTrailingRadius: radius,
                                        topTrailingRadius: island.compact ? radius : 0).fill(.black)
@@ -237,7 +279,8 @@ private struct IslandRow: View {
                         let moving = drag?.id == app.id
                         let shift = displacement(app)
                         AppStripButton(stage: stage, app: app, expanded: false, horizontal: true,
-                                       islandHeight: geometry.size.height)
+                                       islandHeight: geometry.size.height, usesStatusDot: island.compact,
+                                       islandExpanded: island.expanded)
                             .frame(width: Self.pitch)
                             .contentShape(Rectangle())
                             .highPriorityGesture(reorder(app))
@@ -255,7 +298,7 @@ private struct IslandRow: View {
             .environment(\.colorScheme, .dark)
             .clipShape(UnevenRoundedRectangle(topLeadingRadius: island.compact ? 16 : 0,
                                              bottomLeadingRadius: island.compact ? 16 : 11, style: .continuous))
-            .offset(x: island.expanded ? 0 : geometry.size.width)
+            .offset(x: island.compact || island.expanded ? 0 : geometry.size.width)
         }
         .clipped()
     }

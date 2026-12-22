@@ -8,7 +8,13 @@ public struct IslandGeometry {
     public let grip: CGRect
     public let tray: CGRect
     public let compact: Bool
-    public static let pitch: CGFloat = 34
+    /// The entire external strip shares one window so its midpoint stays fixed.
+    public var expandedFrame: CGRect {
+        let combined = tray.union(grip)
+        return compact ? combined.offsetBy(dx: grip.midX - combined.midX, dy: 0) : combined
+    }
+
+    public static let pitch: CGFloat = 32
 
     public init(screen: CGRect, menuHeight: CGFloat, notch: CGRect?, count: Int) {
         compact = notch == nil

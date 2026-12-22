@@ -501,12 +501,63 @@ private struct AlignMenu: View {
     }
 }
 
+private struct IslandSelectionGlow: ViewModifier {
+    let breathing: Bool
+    let color: Color
+    let radius: CGFloat
+
+    func body(content: Content) -> some View {
+        if breathing {
+            content.phaseAnimator([false, true]) { icon, peak in
+                icon.shadow(color: .white.opacity(peak ? 0.95 : 0.32), radius: peak ? 3.4 : 1.6)
+                    .shadow(color: .white.opacity(peak ? 0.38 : 0.05), radius: 4)
+            } animation: { _ in
+                .easeInOut(duration: 1.4)
+            }
+        } else {
+            content.shadow(color: color, radius: radius)
+        }
+    }
+}
+
+private struct IslandStatusDot: View {
+    let state: AgentWorkState
+    let animate: Bool
+
+    private var color: Color {
+        switch state {
+        case .idle: return .green
+        case .finished: return .mint
+        case .running: return .orange
+        case .awaitingReview: return .red
+        default: return StageTint.color(for: state)
+        }
+    }
+
+    var body: some View {
+        let dot = Circle().fill(color)
+            .frame(width: 4.5, height: 4.5)
+            .overlay(Circle().stroke(.black, lineWidth: 0.9))
+        if animate && (state == .running || state == .awaitingReview || state == .launching) {
+            dot.phaseAnimator([false, true]) { light, peak in
+                light.shadow(color: color.opacity(peak ? 0.9 : 0.35), radius: peak ? 2 : 0.8)
+            } animation: { _ in
+                .easeInOut(duration: state == .awaitingReview ? 0.85 : 1.25)
+            }
+        } else {
+            dot.shadow(color: color.opacity(0.6), radius: 1.3)
+        }
+    }
+}
+
 struct AppStripButton: View {
     @ObservedObject var stage: StageController
     var app: ManagedApp
     var expanded: Bool
     var horizontal: Bool
     var islandHeight: CGFloat? = nil
+    var usesStatusDot = false
+    var islandExpanded = false
     @Environment(\.accessibilityReduceMotion) private var reduceIconMotion
 
     // Notion reports app presence only. Keep it out of task counts and alerts.
@@ -524,7 +575,7 @@ struct AppStripButton: View {
         let snapshot = stage.snapshot(for: app)
         let isPrimary = stage.selectedAppID == app.id
         let isSecondary = stage.secondaryAppID == app.id
-        let selected = isPrimary || isSecondary
+        let selected = stage.frontmostAppID == app.id
         let hovering = stage.hoveredAppID == app.id
         let shortcut = AppListEditor.shortcutLabel(for: app.order)
         let tint = StageTint.color(for: snapshot.workState)
@@ -582,28 +633,46 @@ struct AppStripButton: View {
         hovering: Bool
     ) -> some View {
         if let height = islandHeight {
-            let glow = isSecondary ? Color.mint : Color.white
-            let scale: CGFloat = hovering && !reduceIconMotion ? 1.14 : (selected ? 1.09 : 1)
+            let state = barState(snapshot)
+            let hoveringIcon = hovering && !reduceIconMotion
+            let scale: CGFloat = usesStatusDot
+                ? (hoveringIcon ? 1.22 : (selected ? 25.0 / 21.0 : 1))
+                : (hoveringIcon ? 1.14 : (selected ? 1.09 : 1))
+            let side = usesStatusDot ? min(21, height - 5) : min(23, height - 7)
+            let glow = Color.white
             VStack(spacing: 1) {
-                AppIconView(image: stage.icons[app.id], name: app.displayName, size: min(23, height - 7))
-                    .shadow(color: glow.opacity(selected ? 0.46 : 0), radius: 3.5)
-                    .scaleEffect(scale, anchor: .bottom)
+                AppIconView(image: stage.icons[app.id], name: app.displayName, size: side)
+                    .modifier(IslandSelectionGlow(
+                        breathing: selected && islandExpanded && !reduceIconMotion,
+                        color: selected ? glow.opacity(usesStatusDot ? 0.65 : 0.46) : .clear,
+                        radius: usesStatusDot ? 2 : 3.5
+                    ))
+                    .scaleEffect(scale, anchor: usesStatusDot ? .center : .bottom)
                     .animation(reduceIconMotion ? nil : .spring(duration: 0.2, bounce: 0.15), value: scale)
-                if let state = barState(snapshot) {
+                if !usesStatusDot, let state {
                     Capsule()
                         .fill(state == .notRunning ? Color.primary.opacity(0.22) : StageTint.color(for: state))
                         .frame(width: 12, height: 2)
                 }
             }
             .frame(width: 31, height: height - 2)
-            .background {
-                RadialGradient(colors: [glow.opacity(0.56), glow.opacity(0.22), .clear],
-                               center: UnitPoint(x: 0.5, y: 0.43),
-                               startRadius: 2, endRadius: 17)
-                    .frame(width: 34, height: 34)
-                    .opacity(selected ? 1 : (hovering ? 0.42 : 0))
-                    .allowsHitTesting(false)
+            .overlay {
+                if usesStatusDot, let state, state != .notRunning {
+                    IslandStatusDot(state: state, animate: islandExpanded && !reduceIconMotion)
+                        .offset(x: 9, y: 7)
+                        .allowsHitTesting(false)
+                }
             }
+            .background {
+                if !usesStatusDot {
+                    RadialGradient(colors: [glow.opacity(0.56), glow.opacity(0.22), .clear],
+                                   center: UnitPoint(x: 0.5, y: 0.43), startRadius: 2, endRadius: 17)
+                        .frame(width: 34, height: 34)
+                        .opacity(selected ? 1 : (hovering ? 0.42 : 0))
+                        .allowsHitTesting(false)
+                }
+            }
+            .animation(usesStatusDot && !reduceIconMotion ? .easeInOut(duration: 0.32) : nil, value: state)
             .animation(.easeInOut(duration: 0.18), value: selected)
             .animation(.easeOut(duration: 0.13), value: hovering)
             .frame(height: height)
